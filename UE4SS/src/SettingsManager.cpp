@@ -277,6 +277,9 @@ namespace RC
         REGISTER_BOOL_SETTING(Hooks.HookProcessConsoleExec, section_hooks, HookProcessConsoleExec)
         REGISTER_BOOL_SETTING(Hooks.HookUStructLink, section_hooks, HookUStructLink)
         REGISTER_INT64_SETTING(Hooks.FExecVTableOffsetInLocalPlayer, section_hooks, FExecVTableOffsetInLocalPlayer)
+        REGISTER_INT64_SETTING(Hooks.ProcessEventAddressRVA, section_hooks, ProcessEventAddressRVA)
+        REGISTER_STRING_SETTING(Hooks.ProcessEventWaitForModule, section_hooks, ProcessEventWaitForModule)
+        REGISTER_INT64_SETTING(Hooks.ProcessEventWaitTimeoutMs, section_hooks, ProcessEventWaitTimeoutMs)
 
         constexpr static File::CharType section_experimental_features[] = STR("ExperimentalFeatures");
     }
