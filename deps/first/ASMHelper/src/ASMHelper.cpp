@@ -1,6 +1,7 @@
 #include <bit>
 
 #include <ASMHelper/ASMHelper.hpp>
+#include <ASMHelper/JumpTracer.hpp>
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Zydis/Zydis.h>
 
@@ -11,14 +12,9 @@ namespace RC::ASM
         auto instruction_ptr = static_cast<uint8_t*>(in_instruction_ptr);
         ZydisDecoder decoder{};
         ZydisDecoderInit(&decoder, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_STACK_WIDTH_64);
-        ZyanUSize offset = 0;
-        ZydisDecodedInstruction instruction{};
-        ZydisDecodedOperand operands[10]{};
-        while (ZYAN_SUCCESS(ZydisDecoderDecodeFull(&decoder, instruction_ptr + offset, 16 - offset, &instruction, operands)))
-        {
-            break;
-        }
-        return {in_instruction_ptr, instruction, operands};
+        Instruction instruction{.address = in_instruction_ptr};
+        ZydisDecoderDecodeFull(&decoder, instruction_ptr, ZYDIS_MAX_INSTRUCTION_LENGTH, &instruction.raw, instruction.operands);
+        return instruction;
     }
 
     auto resolve_absolute_address(void* in_instruction_ptr) -> void*
@@ -58,13 +54,14 @@ namespace RC::ASM
         auto instruction = get_first_instruction_at_address(function_ptr);
         if (instruction.raw.mnemonic == ZYDIS_MNEMONIC_JMP || instruction.raw.mnemonic == ZYDIS_MNEMONIC_CALL)
         {
-            if (auto resolved_address = resolve_jmp(instruction.address); resolved_address)
+            const auto trace = trace_jumps(function_ptr, FollowCalls::Yes);
+            if (trace.is_resolved() || trace.status == JumpTraceStatus::Breakpoint)
             {
-                return resolve_function_address_from_potential_jmp(resolved_address);
+                return trace.target;
             }
             else
             {
-                Output::send<LogLevel::Warning>(STR("Was unable to resolve JMP instruction @ {}\n"), instruction.address);
+                Output::send<LogLevel::Warning>(STR("Was unable to resolve JMP instruction @ {}\n"), trace.target);
                 return nullptr;
             }
         }

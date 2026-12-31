@@ -1,0 +1,52 @@
+# Runs tests/hook_target on Windows. Doesn't need the Unreal submodule, so it also works in forks without UEPSEUDO_PAT.
+
+name: Hook Target Tests
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/hook_target/**'
+      - 'deps/first/ASMHelper/**'
+      - 'UE4SS/include/HookTargetResolver.hpp'
+      - 'UE4SS/src/HookTargetResolver.cpp'
+      - '.github/workflows/hook-target-tests.yml'
+
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          cmake -S tests/hook_target -B build_hook_target -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ "-DCMAKE_EXE_LINKER_FLAGS=-static" "-DCMAKE_SHARED_LINKER_FLAGS=-static"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build_hook_target
+          exit $LASTEXITCODE
+
+      # More than once, because parts of this depend on timing and on where modules are loaded
+      - name: Test
+        run: |
+          for ($i = 1; $i -le 20; $i++) {
+            build_hook_target/hook_target_tests.exe verbose > output.txt
+            if ($LASTEXITCODE) { Get-Content output.txt; Write-Host "Failed in run $i"; exit 1 }
+          }
+          Get-Content output.txt
+
+      - uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+
+      # UE4SS is built with MSVC, but the tests use GNU assembly
+      - name: Compile the tested sources with MSVC
+        run: |
+          $zydis = "build_hook_target/_deps/polyhook2-src/zydis"
+          cl /nologo /c /EHsc /std:c++latest /W3 /WX /DUNICODE /D_UNICODE /DRC_ASM_HELPER_EXPORTS /DRC_ASM_HELPER_BUILD_STATIC /DZYDIS_STATIC_BUILD /DZYCORE_STATIC_BUILD `
+            /I deps/first/ASMHelper/include /I UE4SS/include /external:W0 /external:I $zydis/include /external:I $zydis/dependencies/zycore/include `
+            deps/first/ASMHelper/src/JumpTracer.cpp UE4SS/src/HookTargetResolver.cpp
+          exit $LASTEXITCODE
