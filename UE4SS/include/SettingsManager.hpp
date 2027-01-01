@@ -130,6 +130,10 @@ namespace RC
             bool HookProcessConsoleExec{true};
             bool HookUStructLink{true};
             int64_t FExecVTableOffsetInLocalPlayer{0x28};
+            // Only add new members at the end, C++ mods that were built against an older version read this struct directly
+            int64_t ProcessEventAddressRVA{0};
+            StringType ProcessEventWaitForModule{};
+            int64_t ProcessEventWaitTimeoutMs{15000};
         } Hooks;
 
         struct ExperimentalFeatures

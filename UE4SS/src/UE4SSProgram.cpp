@@ -32,6 +32,7 @@
 #include <Mod/LuaMod.hpp>
 #include <Mod/Mod.hpp>
 #include <ObjectDumper/ObjectToString.hpp>
+#include <ProcessEventTarget.hpp>
 #include <SDKGenerator/Generator.hpp>
 #include <SDKGenerator/UEHeaderGenerator.hpp>
 #include <SigScanner/SinglePassSigScanner.hpp>
@@ -889,6 +890,9 @@ namespace RC
         cpp_mods_done_loading.notify_one();
         // Continuous scanning, and finish initializing after the game thread is unlocked.
         Unreal::UnrealInitializer::Initialize(config);
+
+        // Must happen before any mod can register a ProcessEvent callback, because that installs the detour
+        setup_process_event_target(m_working_directory);
 
         output_all_member_offsets(IsCoalesced::Yes);
 

@@ -38,6 +38,7 @@ For more in-depth instructions, see the [advanced guide](./fixing-compatibility-
    - ProcessLocalScriptFunction.lua
    - ProcessInternal.lua
    - CallFunctionByNameWithArguments.lua
+   - ProcessEvent.lua       (Optional)
 4. Inside the `.lua` file, you need to either return the address of the symbol at file-scope, or you need a `Register` and `OnMatchFound` function to perform an AOB scan.
     - Keep in mind that the names of functions in Lua files in the `UE4SS_Signatures` directory are case-sensitive.
     - If you choose to return the symbol address at file-scope, the `LoadExport` function may be useful, but usually only if the game is built modularly.
@@ -84,6 +85,22 @@ For more in-depth instructions, see the [advanced guide](./fixing-compatibility-
 - CallFunctionByNameWithArguments
     - This is not required 99% of the time.
     - Must return the exact address of CallFunctionByNameWithArguments.
+- ProcessEvent (Optional)
+    - This is not required 99% of the time, because UE4SS reads the address from the vtable of `UObject`.
+    - Must return the exact address of the start of `UObject::ProcessEvent`, or its offset from the start of the game executable.
+      A script that only contains `return 0x2E41500` is enough if you know the offset.
+    - The `ProcessEventAddressRVA` setting has priority over this file.
+    - If another tool also detours `ProcessEvent`, then the first bytes of the function may be a jump by the time that UE4SS scans.
+      Use an AOB from later in the function and subtract the distance in `OnMatchFound`.
+
+## Using UE4SS together with another tool that hooks ProcessEvent
+
+UE4SS follows the jump that another tool put at the start of `UObject::ProcessEvent`, and hooks what it leads to. Both hooks will run.
+
+It doesn't work the other way around if the other tool finds `ProcessEvent` by scanning for the original code, because that code is gone once UE4SS has hooked the function.
+In that case, set `ProcessEventWaitForModule` in the `[Hooks]` section of `UE4SS-settings.ini` to the file name of the DLL of the other tool.
+
+UE4SS logs what it found, and who detoured the function, on lines that start with `[ProcessEvent]`.
 
 ## Example script (Simple, direct scan)
 
