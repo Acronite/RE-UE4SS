@@ -32,6 +32,7 @@
 #include <Mod/LuaMod.hpp>
 #include <Mod/Mod.hpp>
 #include <ObjectDumper/ObjectToString.hpp>
+#include <ProcessEventPointerSwap.hpp>
 #include <ProcessEventTarget.hpp>
 #include <SDKGenerator/Generator.hpp>
 #include <SDKGenerator/UEHeaderGenerator.hpp>
@@ -372,6 +373,7 @@ namespace RC
     {
         // Shut down the event loop
         m_processing_events = false;
+        uninstall_process_event_pointer_swap();
 
         // It's possible that main() will destroy the default devices (they are static)
         // However it's also possible that this program object is constructed in a context where main() is not gonna immediately exit

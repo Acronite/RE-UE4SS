@@ -11,6 +11,8 @@ on:
       - 'deps/first/ASMHelper/**'
       - 'UE4SS/include/HookTargetResolver.hpp'
       - 'UE4SS/src/HookTargetResolver.cpp'
+      - 'UE4SS/include/ProcessEventPointerSwap.hpp'
+      - 'UE4SS/src/ProcessEventPointerSwap.cpp'
       - '.github/workflows/hook-target-tests.yml'
 
 jobs:
@@ -48,5 +50,5 @@ jobs:
           $zydis = "build_hook_target/_deps/polyhook2-src/zydis"
           cl /nologo /c /EHsc /std:c++latest /W3 /WX /DUNICODE /D_UNICODE /DRC_ASM_HELPER_EXPORTS /DRC_ASM_HELPER_BUILD_STATIC /DZYDIS_STATIC_BUILD /DZYCORE_STATIC_BUILD `
             /I deps/first/ASMHelper/include /I UE4SS/include /external:W0 /external:I $zydis/include /external:I $zydis/dependencies/zycore/include `
-            deps/first/ASMHelper/src/JumpTracer.cpp UE4SS/src/HookTargetResolver.cpp
+            deps/first/ASMHelper/src/JumpTracer.cpp UE4SS/src/HookTargetResolver.cpp UE4SS/src/ProcessEventPointerSwap.cpp
           exit $LASTEXITCODE

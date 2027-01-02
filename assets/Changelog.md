@@ -12,6 +12,9 @@ TBD
 
 ### General
 
+When another module has already detoured `UObject::ProcessEvent` with a 14-byte absolute jump, UE4SS can swap only the 8-byte pointer at ProcessEvent+6 (`ProcessEventForeignDetourMode = PointerSwap`) so that both hooks run without patching the other module.
+
+
 Added CMake build system alongside Xmake - ([UE4SS #1067](https://github.com/UE4SS-RE/RE-UE4SS/pull/1067))
 - CMake >= 3.22 is now supported as the default build system
 - Documentation updated to reference CMake build instructions

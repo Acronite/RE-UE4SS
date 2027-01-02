@@ -95,7 +95,13 @@ For more in-depth instructions, see the [advanced guide](./fixing-compatibility-
 
 ## Using UE4SS together with another tool that hooks ProcessEvent
 
-UE4SS follows the jump that another tool put at the start of `UObject::ProcessEvent`, and hooks what it leads to. Both hooks will run.
+If another tool has already written a 14-byte absolute jump (`FF 25 00 00 00 00` plus an 8-byte pointer) at the start of `UObject::ProcessEvent`, the default `ProcessEventForeignDetourMode = PointerSwap` leaves that tool's code and the jump opcode untouched. UE4SS only swaps the 8-byte pointer at ProcessEvent+6 so that it leads to a UE4SS bridge. The usual ProcessEvent pre/post callbacks still run, and the other tool's handler is called afterwards.
+
+`FollowAndDetour` is the older behaviour: UE4SS follows the jump and detours the other tool's handler. Use it only if that tool does not checksum its own prologue.
+
+`Skip` leaves ProcessEvent unhooked.
+
+If the other tool used a different jump, for example `E9` rel32, UE4SS logs the bytes and falls back to Skip rather than patching that tool.
 
 It doesn't work the other way around if the other tool finds `ProcessEvent` by scanning for the original code, because that code is gone once UE4SS has hooked the function.
 In that case, set `ProcessEventWaitForModule` in the `[Hooks]` section of `UE4SS-settings.ini` to the file name of the DLL of the other tool.

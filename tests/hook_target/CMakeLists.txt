@@ -33,6 +33,7 @@ add_executable(hook_target_tests
     main.cpp
     "${REPO_ROOT}/deps/first/ASMHelper/src/JumpTracer.cpp"
     "${REPO_ROOT}/UE4SS/src/HookTargetResolver.cpp"
+    "${REPO_ROOT}/UE4SS/src/ProcessEventPointerSwap.cpp"
 )
 target_include_directories(hook_target_tests PRIVATE
     "${REPO_ROOT}/deps/first/ASMHelper/include"
