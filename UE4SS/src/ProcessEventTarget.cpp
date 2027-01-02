@@ -228,7 +228,7 @@ namespace RC
         Output::send(STR("[ProcessEvent] Foreign detour mode is {}\n"), process_event_foreign_detour_mode_name(mode));
 
         auto refuse_hook = [&](const CharType* reason) {
-            process_event.assign_address(nullptr);
+            process_event.assign_address(static_cast<void*>(nullptr));
             Output::send<LogLevel::Warning>(STR("[ProcessEvent] {}\n"), reason);
         };
 
