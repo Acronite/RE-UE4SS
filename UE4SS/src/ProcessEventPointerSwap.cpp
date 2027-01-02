@@ -98,10 +98,17 @@ namespace RC
             return static_cast<uint64_t>(_InterlockedCompareExchange64(bits, static_cast<long long>(desired), static_cast<long long>(expected)));
         }
 
+        // A locked read-modify-write needs a writable page. After the swap the
+        // ProcessEvent page is restored to its original protection, which is
+        // usually execute-read, so the verifier reads the pointer instead.
         auto atomic_load_u64(void* slot) -> uint64_t
         {
-            auto* bits = static_cast<volatile long long*>(slot);
-            return static_cast<uint64_t>(_InterlockedOr64(bits, 0));
+            uint64_t value{};
+            if (!read_bytes(slot, &value, sizeof(value)))
+            {
+                return 0;
+            }
+            return value;
         }
 
         auto log_line(const PointerSwapLog& log, const std::wstring& message) -> void
