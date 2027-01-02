@@ -134,6 +134,9 @@ namespace RC
             int64_t ProcessEventAddressRVA{0};
             StringType ProcessEventWaitForModule{};
             int64_t ProcessEventWaitTimeoutMs{15000};
+            // PointerSwap | FollowAndDetour | Skip. Default PointerSwap.
+            StringType ProcessEventForeignDetourMode{STR("PointerSwap")};
+            int64_t ProcessEventPointerVerifyIntervalMs{5000};
         } Hooks;
 
         struct ExperimentalFeatures

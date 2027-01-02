@@ -8,6 +8,7 @@
 #include <DynamicOutput/DynamicOutput.hpp>
 #include <Helpers/String.hpp>
 #include <HookTargetResolver.hpp>
+#include <ProcessEventPointerSwap.hpp>
 #include <ProcessEventTarget.hpp>
 #include <SigScanner/SinglePassSigScanner.hpp>
 #include <Signatures.hpp>
@@ -223,6 +224,69 @@ namespace RC
         request.log = &log_resolver_message;
 
         const auto target = resolve_hook_target(request);
+        const auto mode = parse_process_event_foreign_detour_mode(settings.ProcessEventForeignDetourMode);
+        Output::send(STR("[ProcessEvent] Foreign detour mode is {}\n"), process_event_foreign_detour_mode_name(mode));
+
+        auto refuse_hook = [&](const CharType* reason) {
+            process_event.assign_address(nullptr);
+            Output::send<LogLevel::Warning>(STR("[ProcessEvent] {}\n"), reason);
+        };
+
+        if (target.trace.entry)
+        {
+            const auto jump = inspect_foreign_jump(target.trace.entry);
+            const bool target_in_other_module = jump.target && describe_code_address(jump.target).find(L"(not in a module)") == std::wstring::npos &&
+                                                !get_core_module().contains(jump.target);
+
+            if (jump.kind == ForeignJumpKind::AbsoluteIndirect && jump.target == process_event_pointer_swap_bridge_address())
+            {
+                process_event.assign_address(process_event_pointer_swap_bridge_address());
+                Output::send(STR("[ProcessEvent] ProcessEvent+6 already points at the UE4SS bridge {}\n"),
+                             describe_code_address(process_event_pointer_swap_bridge_address()));
+                return;
+            }
+            if (jump.kind == ForeignJumpKind::AbsoluteIndirect && target_in_other_module)
+            {
+                Output::send(STR("[ProcessEvent] ProcessEvent starts with FF 25 00 00 00 00 and points at {}\n"), describe_code_address(jump.target));
+                if (mode == ProcessEventForeignDetourMode::Skip)
+                {
+                    refuse_hook(STR("Skip mode: ProcessEvent will not be hooked"));
+                    return;
+                }
+                if (mode == ProcessEventForeignDetourMode::PointerSwap)
+                {
+                    const auto swap = install_process_event_pointer_swap(target.trace.entry, [](const std::wstring& message) {
+                        Output::send(STR("[ProcessEvent] {}\n"), message);
+                    });
+                    if (!swap.installed)
+                    {
+                        refuse_hook(STR("Pointer swap failed, so ProcessEvent will not be hooked and the other module was left unchanged"));
+                        return;
+                    }
+                    process_event.assign_address(swap.hook_target);
+                    Output::send(STR("[ProcessEvent] Hook target is the UE4SS bridge {}, original target remains {}\n"),
+                                 describe_code_address(swap.hook_target),
+                                 describe_code_address(swap.original_target));
+                    start_process_event_pointer_swap_verifier(settings.ProcessEventPointerVerifyIntervalMs, [](const std::wstring& message) {
+                        Output::send<LogLevel::Warning>(STR("[ProcessEvent] {}\n"), message);
+                    });
+                    return;
+                }
+                Output::send(STR("[ProcessEvent] FollowAndDetour: UE4SS will hook the other module's handler so that both run\n"));
+            }
+            else if (jump.kind == ForeignJumpKind::Other && target.is_detoured)
+            {
+                Output::send<LogLevel::Warning>(
+                        STR("[ProcessEvent] Another module detoured ProcessEvent with a jump that is not FF 25 00 00 00 00 (bytes: {:02X} {:02X} {:02X} {:02X}). Falling back to Skip so that module is not patched\n"),
+                        jump.first_bytes[0],
+                        jump.first_bytes[1],
+                        jump.first_bytes[2],
+                        jump.first_bytes[3]);
+                refuse_hook(STR("ProcessEvent will not be hooked"));
+                return;
+            }
+        }
+
         if (target.is_hooked_by_us)
         {
             Output::send(STR("[ProcessEvent] Already hooked by UE4SS\n"));
@@ -230,6 +294,11 @@ namespace RC
         }
         if (target.is_detoured || (target.address && !get_core_module().contains(target.trace.entry)))
         {
+            if (mode == ProcessEventForeignDetourMode::Skip)
+            {
+                refuse_hook(STR("Skip mode: ProcessEvent is already detoured and will not be hooked"));
+                return;
+            }
             Output::send(STR("[ProcessEvent] Already detoured by another module, UE4SS will hook that detour so that both run\n"));
         }
 

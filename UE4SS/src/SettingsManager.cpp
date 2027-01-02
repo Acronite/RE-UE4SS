@@ -280,6 +280,8 @@ namespace RC
         REGISTER_INT64_SETTING(Hooks.ProcessEventAddressRVA, section_hooks, ProcessEventAddressRVA)
         REGISTER_STRING_SETTING(Hooks.ProcessEventWaitForModule, section_hooks, ProcessEventWaitForModule)
         REGISTER_INT64_SETTING(Hooks.ProcessEventWaitTimeoutMs, section_hooks, ProcessEventWaitTimeoutMs)
+        REGISTER_STRING_SETTING(Hooks.ProcessEventForeignDetourMode, section_hooks, ProcessEventForeignDetourMode)
+        REGISTER_INT64_SETTING(Hooks.ProcessEventPointerVerifyIntervalMs, section_hooks, ProcessEventPointerVerifyIntervalMs)
 
         constexpr static File::CharType section_experimental_features[] = STR("ExperimentalFeatures");
     }

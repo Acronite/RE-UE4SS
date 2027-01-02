@@ -12,6 +12,7 @@
 
 #include <ASMHelper/JumpTracer.hpp>
 #include <HookTargetResolver.hpp>
+#include <ProcessEventPointerSwap.hpp>
 #include <polyhook2/Detour/x64Detour.hpp>
 
 using namespace RC;
@@ -346,6 +347,67 @@ namespace
         request.wait_for_module = L"other_module.dll";
         check(resolve_hook_target(request).address == game_function, "it continues if the module never detours the function");
     }
+
+    uint64_t s_swap_trampoline{};
+    void swap_detour(void* a, void* b, void* c)
+    {
+        s_calls += "ue4ss ";
+        reinterpret_cast<void (*)(void*, void*, void*)>(s_swap_trampoline)(a, b, c);
+    }
+
+    void test_pointer_swap(OtherModule& other)
+    {
+        std::puts("pointer swap leaves the other module untouched");
+        auto* game_function = reinterpret_cast<void*>(&fake_process_event);
+        other.install(game_function, &on_other_call, 0);
+
+        uint8_t game_before[19]{};
+        uint8_t foreign_before[32]{};
+        std::memcpy(game_before, game_function, sizeof(game_before));
+        std::memcpy(foreign_before, other.detour_address(), sizeof(foreign_before));
+
+        const auto jump = inspect_foreign_jump(game_function);
+        check(jump.kind == ForeignJumpKind::AbsoluteIndirect, "the other module's jump is recognised as FF 25 00 00 00 00");
+        check(jump.target == other.detour_address(), "the inspected target is the other module's handler");
+
+        const auto swap = install_process_event_pointer_swap(game_function);
+        check(swap.installed, "the pointer swap installs");
+        check(swap.original_target == other.detour_address(), "the saved original target is the other handler");
+        check(std::memcmp(foreign_before, other.detour_address(), sizeof(foreign_before)) == 0, "the other module's handler bytes are unchanged");
+        check(std::memcmp(game_before, game_function, 6) == 0, "the FF 25 opcode at ProcessEvent is unchanged");
+        check(std::memcmp(static_cast<uint8_t*>(game_function) + 6, &swap.stub, sizeof(swap.stub)) == 0, "ProcessEvent+6 now points at the UE4SS bridge");
+        check(verify_process_event_pointer_swap(), "the verifier sees the bridge");
+
+        call_game_function();
+        check(s_calls == "other game ", "without a detour the bridge still calls the other handler: " + s_calls);
+
+        auto detour = std::make_unique<PLH::x64Detour>(reinterpret_cast<uint64_t>(swap.hook_target),
+                                                       reinterpret_cast<uint64_t>(&swap_detour),
+                                                       &s_swap_trampoline);
+        check(detour->hook(), "UE4SS can detour the bridge");
+        call_game_function();
+        check(s_calls == "ue4ss other game ", "callbacks fire and the original target is called: " + s_calls);
+        check(std::memcmp(foreign_before, other.detour_address(), sizeof(foreign_before)) == 0, "hooking the bridge still leaves the other module unchanged");
+
+        detour->unHook();
+        check(uninstall_process_event_pointer_swap(), "the original pointer is restored");
+        check(std::memcmp(game_before, game_function, 14) == 0, "ProcessEvent's 14-byte jump is restored");
+        call_game_function();
+        check(s_calls == "other game ", "the other detour still works after the swap is removed: " + s_calls);
+        other.uninstall(game_function);
+
+        uint8_t e9_before[8]{};
+        DWORD old{};
+        VirtualProtect(game_function, 8, PAGE_EXECUTE_READWRITE, &old);
+        std::memcpy(e9_before, game_function, sizeof(e9_before));
+        static_cast<uint8_t*>(game_function)[0] = 0xE9;
+        const auto other_shape = inspect_foreign_jump(game_function);
+        check(other_shape.kind == ForeignJumpKind::Other, "an E9 jump is reported as a different shape");
+        const auto refused = install_process_event_pointer_swap(game_function);
+        check(!refused.installed, "pointer swap refuses a jump that is not FF 25 00 00 00 00");
+        std::memcpy(game_function, e9_before, sizeof(e9_before));
+        VirtualProtect(game_function, 8, old, &old);
+    }
 } // namespace
 
 extern "C" void fake_process_event_body(void* a, void* b, void* c)
@@ -369,6 +431,7 @@ int main(int argc, char**)
     test_ue4ss_first(other);
     test_patch_in_progress(other);
     test_wait_for_module(other);
+    test_pointer_swap(other);
     std::printf("\n%s (%d failed)\n", s_failures ? "FAILED" : "PASSED", s_failures);
     return s_failures != 0;
 }
